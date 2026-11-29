@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validTicket(doc) {
+      let fields = ['title', 'description', 'status', 'priority', 'area', 'createdAt', 'updatedAt'];
+      return doc.keys().hasAll(fields) && doc.keys().hasOnly(fields)
+        && doc.title is string && doc.title.size() >= 1 && doc.title.size() <= 120
+        && !doc.title.matches('^[[:space:]]*$')
+        && doc.description is string && doc.description.size() <= 4000
+        && doc.status in ['inbox', 'doing', 'review', 'done']
+        && doc.priority in ['High', 'Medium', 'Low']
+        && doc.area in ['Interface', 'Platform', 'Data']
+        && doc.createdAt is timestamp && doc.updatedAt == request.time;
+    }
+
+    match /users/{uid}/tickets/{ticketId} {
+      allow read, delete: if owns(uid);
+      allow create: if owns(uid) && validTicket(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owns(uid) && validTicket(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+  }
+}
